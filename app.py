@@ -18,40 +18,26 @@ SCALER_PATH = APP_DIR / "scaler.pkl"
 
 def go_to_step(step: int, *, show_results: bool = False) -> None:
     st.session_state.step = step
-    st.session_state.active_field = None
     if show_results:
         st.session_state.show_results = True
     st.session_state.scroll_top = True
     st.rerun()
 
 
-def set_active_field(field_id: str) -> None:
-    st.session_state.active_field = field_id
 
-
-def field_label(label: str, *, before_slider: bool = False) -> None:
-    extra = " field-label-only--slider" if before_slider else ""
-    st.markdown(
-        f'<div class="field-label-only{extra}"><div class="field-label">{label}</div></div>',
-        unsafe_allow_html=True,
-    )
-    if before_slider:
-        st.markdown('<div class="slider-gap" aria-hidden="true"></div>', unsafe_allow_html=True)
-
-
-def field_explain(field_id: str, help_html: str, ranges_html: str = "") -> None:
-    active = "is-active" if st.session_state.get("active_field") == field_id else ""
-    ranges_block = f'<div class="field-ranges">{ranges_html}</div>' if ranges_html else ""
-    st.markdown(
-        f"""
-        <div class="field-help-panel {active}" data-field="{field_id}">
-            <div class="field-help">{help_html}</div>
-            {ranges_block}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
+def field_header(label: str, help_html: str, ranges_html: str = "") -> None:
+    """Field title with ? icon — click to open help popover."""
+    col_label, col_help = st.columns([11, 1], vertical_alignment="center")
+    with col_label:
+        st.markdown(f'<div class="field-label">{label}</div>', unsafe_allow_html=True)
+    with col_help:
+        with st.popover("?", help="Field information"):
+            st.markdown(f'<div class="help-popover-text">{help_html}</div>', unsafe_allow_html=True)
+            if ranges_html:
+                st.markdown(
+                    f'<div class="help-popover-ranges">{ranges_html}</div>',
+                    unsafe_allow_html=True,
+                )
 
 
 def scroll_to_wizard_top() -> None:
@@ -74,92 +60,6 @@ def scroll_to_wizard_top() -> None:
     )
 
 
-def inject_field_help_script() -> None:
-    components.html(
-        """
-        <script>
-        (function () {
-            const doc = window.parent.document;
-            let hideTimer = null;
-            function findWidgetBefore(panel) {
-                const sel = '[data-testid="stSlider"], [data-testid="stNumberInput"], [data-testid="stSelectbox"]';
-                const panelBox = panel.closest('[data-testid="element-container"]');
-                if (panelBox) {
-                    const boxes = [...doc.querySelectorAll('[data-testid="element-container"]')];
-                    const idx = boxes.indexOf(panelBox);
-                    for (let i = idx - 1; i >= 0; i--) {
-                        if (boxes[i].querySelector(sel)) return boxes[i];
-                    }
-                }
-                let node = panel.parentElement;
-                while (node) {
-                    let sib = node.previousElementSibling;
-                    while (sib) {
-                        if (sib.querySelector(sel)) return sib;
-                        sib = sib.previousElementSibling;
-                    }
-                    node = node.parentElement;
-                }
-                return null;
-            }
-            function findLabelBefore(widget) {
-                let sib = widget;
-                while (sib = sib.previousElementSibling) {
-                    const label = sib.querySelector && sib.querySelector(".field-label-only");
-                    if (label) return label;
-                }
-                return null;
-            }
-            function showPanel(panel) {
-                clearTimeout(hideTimer);
-                doc.querySelectorAll(".field-help-panel.is-active").forEach((p) => {
-                    if (p !== panel) p.classList.remove("is-active");
-                });
-                doc.querySelectorAll(".field-label-only.is-active").forEach((l) => l.classList.remove("is-active"));
-                panel.classList.add("is-active");
-                const widget = findWidgetBefore(panel);
-                if (widget) {
-                    const label = findLabelBefore(widget);
-                    if (label) label.classList.add("is-active");
-                }
-            }
-            function hidePanel(panel) {
-                hideTimer = setTimeout(() => {
-                    const widget = findWidgetBefore(panel);
-                    if (widget && widget.contains(doc.activeElement)) return;
-                    panel.classList.remove("is-active");
-                    doc.querySelectorAll(".field-label-only.is-active").forEach((l) => l.classList.remove("is-active"));
-                }, 70);
-            }
-            function bindPanels() {
-                doc.querySelectorAll(".field-help-panel[data-field]").forEach((panel) => {
-                    if (panel.dataset.helpBound === "1") return;
-                    panel.dataset.helpBound = "1";
-                    const widget = findWidgetBefore(panel);
-                    if (!widget) return;
-                    const label = findLabelBefore(widget);
-                    const activate = () => showPanel(panel);
-                    const deactivate = () => hidePanel(panel);
-                    widget.addEventListener("mousedown", activate, true);
-                    widget.addEventListener("focusin", activate, true);
-                    widget.addEventListener("focusout", deactivate, true);
-                    if (label) {
-                        label.addEventListener("mousedown", (e) => {
-                            e.preventDefault();
-                            activate();
-                            const input = widget.querySelector("input, [data-baseweb=select]");
-                            if (input) input.focus();
-                        });
-                    }
-                });
-            }
-            bindPanels();
-            new MutationObserver(bindPanels).observe(doc.body, { childList: true, subtree: true });
-        })();
-        </script>
-        """,
-        height=0,
-    )
 
 def render_stepper(step: int) -> None:
     states = {1: ("", "", ""), 2: ("done", "active", ""), 3: ("done", "done", "active")}
@@ -181,7 +81,6 @@ def render_stepper(step: int) -> None:
 def init_session_defaults() -> None:
     defaults = {
         "step": 1,
-        "active_field": None,
         "age": 45,
         "sex": "Male",
         "chest_pain": "ASY — Asymptomatic (no chest pain)",
@@ -407,18 +306,9 @@ section[data-testid="stMain"] > div.block-container {
 }
 
 
-/* Slider extra gap — mobile only (desktop stays aligned in columns) */
-.slider-gap { display: none; }
-.field-label-only--slider { margin-bottom: 0; }
-
 /* ===========================
-   FIELD LABELS & HELPERS
+   FIELD LABELS & HELP POPOVER
 =========================== */
-.field-label-only {
-    margin-bottom: 0.5rem;
-    padding-top: 0.25rem;
-}
-
 .field-label {
     font-size: 1.42rem;
     font-weight: 600;
@@ -428,55 +318,49 @@ section[data-testid="stMain"] > div.block-container {
     align-items: center;
     gap: 8px;
     line-height: 1.25;
-    transition: color 0.2s ease;
-}
-.field-label-only.is-active .field-label { color: var(--accent2); }
-
-/* Explanation panel — hidden until field is active, slow reveal */
-.field-help-panel {
-    max-height: 0;
-    opacity: 0;
-    overflow: hidden;
-    transform: translateY(-8px);
-    margin: 0 0 2.5rem 0;
-    padding: 0 0.75rem;
-    border-radius: 10px;
-    border-left: 3px solid transparent;
-    transition:
-        max-height 0.22s ease-out,
-        opacity 0.18s ease-out,
-        transform 0.18s ease-out,
-        border-color 0.15s ease,
-        background 0.15s ease,
-        padding 0.15s ease,
-        margin 0.15s ease;
-    pointer-events: none;
-}
-.field-help-panel.is-active {
-    max-height: 520px;
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-    padding: 0.85rem 0.75rem 0.65rem;
-    background: rgba(61,142,240,0.06);
-    border-left-color: var(--accent);
-    margin-bottom: 2.75rem;
+    margin: 0;
+    padding: 0;
 }
 
-.field-help {
-    font-size: 0.8rem;
+/* ? circle button */
+div[data-testid="stPopover"] > button {
+    width: 30px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--accent2) !important;
+    font-size: 0.9rem !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+    margin-top: 0.15rem !important;
+}
+div[data-testid="stPopover"] > button:hover {
+    background: rgba(61,142,240,0.15) !important;
+    border-color: var(--accent) !important;
+    color: var(--accent) !important;
+}
+div[data-testid="stPopoverBody"] {
+    background: var(--card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.45) !important;
+    max-width: 320px !important;
+}
+.help-popover-text {
+    font-size: 0.82rem;
     color: var(--muted);
     line-height: 1.65;
     font-weight: 300;
-    padding-top: 0.15rem;
 }
-.field-help b { color: #8aa8c8; font-weight: 500; }
-
-.field-ranges {
+.help-popover-text b { color: #8aa8c8; font-weight: 500; }
+.help-popover-ranges {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 0.5rem;
+    margin-top: 0.65rem;
 }
 .normal-range {
     display: inline-flex;
@@ -847,7 +731,6 @@ input, select {
         text-align: left;
     }
     /* Tablet: slight slider offset only */
-    .slider-gap { display: block; height: 12px; }
     div[data-testid="stSlider"] {
         padding-top: 1.1rem !important;
     }
@@ -912,11 +795,11 @@ input, select {
         font-size: 1.05rem;
         flex-wrap: wrap;
     }
-    .field-help { font-size: 0.76rem; }
-    .field-help-panel.is-active {
-        max-height: 600px;
-        margin-bottom: 1.75rem;
-        padding: 0.65rem 0.5rem;
+    .help-popover-text { font-size: 0.76rem; }
+    div[data-testid="stPopover"] > button {
+        width: 28px !important;
+        height: 28px !important;
+        min-height: 28px !important;
     }
     .normal-range, .warn-range {
         font-size: 0.62rem;
@@ -967,8 +850,6 @@ input, select {
         padding: 0.85rem 1rem !important;
         font-size: 0.9rem !important;
     }
-    .slider-gap { display: block; height: 18px; }
-    .field-label-only--slider { margin-bottom: 0.15rem; }
     div[data-testid="stSlider"] {
         margin-top: 0.35rem !important;
         padding-top: 1.6rem !important;
@@ -1125,29 +1006,29 @@ if st.session_state.step == 1:
 
     c1, c2 = st.columns(2)
     with c1:
-        field_label("🎂 Patient Age", before_slider=True)
-        st.session_state.age = st.slider(
-            "Age", 1, 100, int(st.session_state.age), label_visibility="collapsed",
-            on_change=set_active_field, args=("age",), key="w_age",
-        )
-        field_explain(
-            "age",
+        field_header(
+            "🎂 Patient Age",
             "The patient's current age in years. Risk of heart disease generally increases with age.",
             '<span class="normal-range">✓ Lower risk: under 45</span><span class="warn-range">⚠ Higher risk: 55+</span>',
         )
+        st.session_state.age = st.slider(
+            "Age", 1, 100, int(st.session_state.age), label_visibility="collapsed", key="w_age",
+        )
     with c2:
-        field_label("⚧ Biological Sex")
+        field_header(
+            "⚧ Biological Sex",
+            "Biological sex at birth. Men generally face higher risk at younger ages; post-menopausal women's risk increases.",
+        )
         st.session_state.sex = st.selectbox(
             "Sex", ["Male", "Female"],
             index=0 if st.session_state.sex == "Male" else 1,
-            label_visibility="collapsed", on_change=set_active_field, args=("sex",), key="w_sex",
+            label_visibility="collapsed", key="w_sex",
         )
-        field_explain(
-            "sex",
-            "Biological sex at birth. Men generally face higher risk at younger ages; post-menopausal women's risk increases.",
+    field_header(
+            "💔 Chest Pain Type",
+            """<b>ATA</b> — Atypical angina · <b>NAP</b> — Non-anginal pain ·
+            <b>ASY</b> — Asymptomatic · <b>TA</b> — Typical exertional angina""",
         )
-
-    field_label("💔 Chest Pain Type")
     st.session_state.chest_pain = st.selectbox(
         "Chest Pain Type",
         [
@@ -1162,49 +1043,40 @@ if st.session_state.step == 1:
             "NAP — Non-Anginal Pain (non-cardiac chest pain)",
             "TA  — Typical Angina (classic exertional chest pain)",
         ].index(st.session_state.chest_pain),
-        label_visibility="collapsed", on_change=set_active_field, args=("chest_pain",), key="w_cp",
-    )
-    field_explain(
-        "chest_pain",
-        """<b>ATA</b> — Atypical angina · <b>NAP</b> — Non-anginal pain ·
-        <b>ASY</b> — Asymptomatic · <b>TA</b> — Typical exertional angina""",
+        label_visibility="collapsed", key="w_cp",
     )
 
     c3, c4 = st.columns(2)
     with c3:
-        field_label("🩺 Resting Blood Pressure <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(mmHg)</span>")
-        st.session_state.resting_bp = st.number_input(
-            "Resting BP", 50, 250, int(st.session_state.resting_bp),
-            label_visibility="collapsed", on_change=set_active_field, args=("resting_bp",), key="w_bp",
-        )
-        field_explain(
-            "resting_bp",
+        field_header(
+            "🩺 Resting Blood Pressure <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(mmHg)</span>",
             "Blood pressure measured while at rest.",
             '<span class="normal-range">✓ Normal: 90–120</span><span class="warn-range">⚠ High: 130+</span>',
         )
-    with c4:
-        field_label("🧪 Serum Cholesterol <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(mg/dL)</span>")
-        st.session_state.cholesterol = st.number_input(
-            "Cholesterol", 50, 700, int(st.session_state.cholesterol),
-            label_visibility="collapsed", on_change=set_active_field, args=("cholesterol",), key="w_chol",
+        st.session_state.resting_bp = st.number_input(
+            "Resting BP", 50, 250, int(st.session_state.resting_bp),
+            label_visibility="collapsed", key="w_bp",
         )
-        field_explain(
-            "cholesterol",
+    with c4:
+        field_header(
+            "🧪 Serum Cholesterol <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(mg/dL)</span>",
             "Total cholesterol in blood. High levels can restrict blood flow to the heart.",
             '<span class="normal-range">✓ Desirable: &lt;200</span><span class="warn-range">⚠ High: 240+</span>',
         )
-
-    field_label("🍬 Fasting Blood Sugar &gt; 120 mg/dL")
+        st.session_state.cholesterol = st.number_input(
+            "Cholesterol", 50, 700, int(st.session_state.cholesterol),
+            label_visibility="collapsed", key="w_chol",
+        )
+    field_header(
+            "🍬 Fasting Blood Sugar &gt; 120 mg/dL",
+            "Whether fasting blood sugar exceeds 120 mg/dL — a marker for diabetes risk.",
+            '<span class="normal-range">✓ Normal: 70–100</span><span class="warn-range">⚠ Diabetic: 126+</span>',
+        )
     st.session_state.fasting_bs = st.selectbox(
         "Fasting Blood Sugar",
         ["0 — No (≤ 120 mg/dL, normal)", "1 — Yes (> 120 mg/dL, elevated)"],
         index=0 if st.session_state.fasting_bs.startswith("0") else 1,
-        label_visibility="collapsed", on_change=set_active_field, args=("fasting_bs",), key="w_fbs",
-    )
-    field_explain(
-        "fasting_bs",
-        "Whether fasting blood sugar exceeds 120 mg/dL — a marker for diabetes risk.",
-        '<span class="normal-range">✓ Normal: 70–100</span><span class="warn-range">⚠ Diabetic: 126+</span>',
+        label_visibility="collapsed", key="w_fbs",
     )
 
     st.markdown('<div class="nav-row">', unsafe_allow_html=True)
@@ -1228,7 +1100,10 @@ elif st.session_state.step == 2:
         </div>
     """, unsafe_allow_html=True)
 
-    field_label("📈 Resting ECG Results")
+    field_header(
+            "📈 Resting ECG Results",
+            "<b>Normal</b> — Healthy rhythm · <b>ST</b> — ST-T wave changes · <b>LVH</b> — Ventricular hypertrophy",
+        )
     st.session_state.resting_ecg = st.selectbox(
         "Resting ECG",
         [
@@ -1239,47 +1114,49 @@ elif st.session_state.step == 2:
         index=["Normal — No significant abnormality",
                "ST    — ST-T wave abnormality detected",
                "LVH   — Left Ventricular Hypertrophy signs"].index(st.session_state.resting_ecg),
-        label_visibility="collapsed", on_change=set_active_field, args=("resting_ecg",), key="w_ecg",
-    )
-    field_explain(
-        "resting_ecg",
-        "<b>Normal</b> — Healthy rhythm · <b>ST</b> — ST-T wave changes · <b>LVH</b> — Ventricular hypertrophy",
+        label_visibility="collapsed", key="w_ecg",
     )
 
     c5, c6 = st.columns(2)
     with c5:
-        field_label("❤️ Max Heart Rate <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(bpm)</span>", before_slider=True)
         estimated_max = max(50, 220 - age)
+        field_header(
+            "❤️ Max Heart Rate <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(bpm)</span>",
+            f"Peak heart rate during a stress test. Estimated max ≈ {estimated_max} bpm (220 − your age).",
+        )
         default_hr = min(int(st.session_state.max_hr), estimated_max, 150)
         st.session_state.max_hr = st.slider(
             "Maximum Heart Rate", 50, 250, default_hr,
-            label_visibility="collapsed", on_change=set_active_field, args=("max_hr",), key="w_hr",
+            label_visibility="collapsed", key="w_hr",
         )
-        field_explain("max_hr", f"Peak rate during stress test. Estimated max ≈ {estimated_max} bpm (220 − age).")
     with c6:
-        field_label("🏃 Exercise-Induced Angina")
+        field_header(
+            "🏃 Exercise-Induced Angina",
+            "Chest pain during exertion may suggest coronary artery disease.",
+        )
         st.session_state.exercise_angina = st.selectbox(
             "Exercise Angina",
             ["N — No chest pain during exercise", "Y — Yes, chest pain occurred during exercise"],
             index=0 if st.session_state.exercise_angina.startswith("N") else 1,
-            label_visibility="collapsed", on_change=set_active_field, args=("exercise_angina",), key="w_ang",
+            label_visibility="collapsed", key="w_ang",
         )
-        field_explain("exercise_angina", "Chest pain during exertion may suggest coronary artery disease.")
 
     c7, c8 = st.columns(2)
     with c7:
-        field_label("📉 ST Depression (Oldpeak)", before_slider=True)
-        st.session_state.oldpeak = st.slider(
-            "Oldpeak", 0.0, 10.0, float(st.session_state.oldpeak), step=0.1,
-            label_visibility="collapsed", on_change=set_active_field, args=("oldpeak",), key="w_old",
-        )
-        field_explain(
-            "oldpeak",
-            "ST segment dip during exercise vs rest.",
+        field_header(
+            "📉 ST Depression (Oldpeak)",
+            "ST segment dip during exercise compared to rest.",
             '<span class="normal-range">✓ Normal: 0.0–0.5</span><span class="warn-range">⚠ Significant: 2.0+</span>',
         )
+        st.session_state.oldpeak = st.slider(
+            "Oldpeak", 0.0, 10.0, float(st.session_state.oldpeak), step=0.1,
+            label_visibility="collapsed", key="w_old",
+        )
     with c8:
-        field_label("📐 ST Segment Slope")
+        field_header(
+            "📐 ST Segment Slope",
+            "<b>Up</b> — Normal · <b>Flat</b> — Intermediate · <b>Down</b> — Higher concern",
+        )
         st.session_state.st_slope = st.selectbox(
             "ST Slope",
             [
@@ -1292,9 +1169,8 @@ elif st.session_state.step == 2:
                 "Flat — Flat slope (intermediate, moderate risk)",
                 "Down — Downsloping (abnormal, higher risk)",
             ].index(st.session_state.st_slope),
-            label_visibility="collapsed", on_change=set_active_field, args=("st_slope",), key="w_slope",
+            label_visibility="collapsed", key="w_slope",
         )
-        field_explain("st_slope", "<b>Up</b> — Normal · <b>Flat</b> — Intermediate · <b>Down</b> — Higher concern")
 
     bc1, bc2, bc3 = st.columns([1, 1, 1])
     with bc1:
@@ -1304,7 +1180,6 @@ elif st.session_state.step == 2:
         if st.button("🫀 Analyse Risk", type="primary", use_container_width=True):
             go_to_step(3, show_results=True)
     st.markdown("</div>", unsafe_allow_html=True)
-    inject_field_help_script()
 
 # --- STEP 3: RESULTS ---
 elif st.session_state.step == 3 and st.session_state.show_results:
@@ -1409,8 +1284,6 @@ elif st.session_state.step == 3 and st.session_state.show_results:
         st.session_state.scroll_top = True
         st.rerun()
 
-
-inject_field_help_script()
 
 if st.session_state.pop("scroll_top", False):
     scroll_to_wizard_top()
