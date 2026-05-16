@@ -120,16 +120,57 @@ html, body, [class*="css"] {
 }
 
 .main .block-container {
-    padding: 2rem 3rem 4rem 3rem !important;
+    padding: 1.25rem 1.5rem 3rem !important;
     max-width: 820px !important;
+}
+
+/* Prevent horizontal scroll on small screens */
+html, body, .stApp {
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
 }
 
 ::-webkit-scrollbar { width: 5px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
-#MainMenu, footer, header { visibility: hidden; }
-.stDeployButton { display: none; }
+/* Remove Streamlit top black header / toolbar strip */
+header[data-testid="stHeader"],
+[data-testid="stHeader"],
+.stApp > header,
+#MainMenu {
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    visibility: hidden !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+footer { visibility: hidden; }
+.stDeployButton,
+[data-testid="stToolbar"],
+[data-testid="stToolbarActions"],
+[data-testid="stStatusWidget"],
+#stDecoration,
+div[data-testid="collapsedControl"] {
+    display: none !important;
+}
+.stApp {
+    margin-top: 0 !important;
+    background-color: var(--bg) !important;
+}
+[data-testid="stAppViewContainer"] {
+    top: 0 !important;
+    padding-top: 0 !important;
+}
+[data-testid="stAppViewContainer"] > .main {
+    padding-top: 0 !important;
+}
+section[data-testid="stMain"] > div.block-container {
+    padding-top: 0.75rem !important;
+}
 
 /* ===========================
    HERO HEADER
@@ -638,6 +679,171 @@ div[data-testid="stButton"] > button[kind="secondary"] {
     color: var(--text) !important;
     border: 1px solid var(--border) !important;
     box-shadow: none !important;
+}
+
+/* Touch-friendly controls */
+div[data-testid="stButton"] > button,
+div[data-testid="stSlider"] [role="slider"],
+input, select {
+    min-height: 44px;
+}
+
+/* ===========================
+   RESPONSIVE — TABLETS
+=========================== */
+@media (max-width: 900px) {
+    .main .block-container {
+        padding: 1rem 1.25rem 2.5rem !important;
+        max-width: 100% !important;
+    }
+    .hero-wrap {
+        padding: 2rem 0 1.5rem;
+        margin-bottom: 1.25rem;
+    }
+    .stats-row {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.75rem;
+    }
+    .stat-pill { padding: 0.85rem 1rem; }
+    .section-title { font-size: 1.75rem; }
+    .field-label { font-size: 1.2rem; }
+    .form-stage { padding: 1.5rem 1.25rem 1rem; }
+    .stepper { padding: 1rem; }
+    .step-line { min-width: 16px; max-width: 40px; margin: 0 8px; }
+    .risk-breakdown { flex-wrap: wrap; }
+    .rb-item { min-width: calc(50% - 0.5rem); flex: 1 1 calc(50% - 0.5rem); }
+    .footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+        text-align: left;
+    }
+}
+
+/* ===========================
+   RESPONSIVE — PHONES
+=========================== */
+@media (max-width: 600px) {
+    .main .block-container {
+        padding: 0.5rem 0.85rem 2rem !important;
+    }
+    .hero-wrap {
+        padding: 1.25rem 0 1rem;
+        margin-bottom: 1rem;
+    }
+    .hero-title {
+        font-size: 2rem !important;
+    }
+    .hero-sub {
+        font-size: 0.85rem;
+        max-width: 100%;
+    }
+    .stats-row {
+        grid-template-columns: 1fr;
+        margin-bottom: 1.5rem;
+    }
+    .stat-pill { min-width: 0; }
+    .stepper {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+        padding: 0.85rem;
+        margin-bottom: 1.5rem;
+    }
+    .step-line { display: none !important; }
+    .step-item {
+        width: 100%;
+        padding: 0.35rem 0;
+    }
+    .step-label {
+        white-space: normal;
+        font-size: 0.82rem;
+    }
+    .section-title {
+        font-size: 1.45rem;
+        flex-wrap: wrap;
+    }
+    .section-desc {
+        font-size: 0.78rem;
+        margin-bottom: 1rem;
+    }
+    .form-stage {
+        padding: 1.15rem 1rem 0.75rem;
+        border-radius: 14px;
+        margin-bottom: 1rem;
+    }
+    .field-label {
+        font-size: 1.05rem;
+        flex-wrap: wrap;
+    }
+    .field-help { font-size: 0.76rem; }
+    .field-help-panel.is-active {
+        max-height: 600px;
+        margin-bottom: 1.75rem;
+        padding: 0.65rem 0.5rem;
+    }
+    .normal-range, .warn-range {
+        font-size: 0.62rem;
+        padding: 2px 6px;
+    }
+    .nav-row {
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+    }
+    .summary-chip {
+        font-size: 0.7rem;
+        margin-bottom: 4px;
+    }
+    .result-risk, .result-safe {
+        padding: 1.5rem 1rem;
+        border-radius: 14px;
+    }
+    .result-pct { font-size: 2.5rem; }
+    .result-label { font-size: 1.5rem; }
+    .risk-breakdown {
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+    .rb-item {
+        min-width: 100%;
+        flex: 1 1 100%;
+    }
+    .tips-box {
+        padding: 1rem;
+        font-size: 0.78rem;
+    }
+    .disclaimer {
+        padding: 0.85rem 1rem;
+        font-size: 0.72rem;
+    }
+    /* Streamlit columns stack with full width on mobile */
+    [data-testid="column"] {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+    }
+    div[data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+    div[data-testid="stButton"] > button {
+        width: 100% !important;
+        padding: 0.85rem 1rem !important;
+        font-size: 0.9rem !important;
+    }
+    div[data-testid="stSlider"],
+    div[data-testid="stNumberInput"],
+    div[data-testid="stSelectbox"] {
+        margin-bottom: 1.5rem !important;
+    }
+}
+
+/* Very small phones */
+@media (max-width: 380px) {
+    .hero-title { font-size: 1.75rem !important; }
+    .step-num { width: 28px; height: 28px; font-size: 0.75rem; }
+    .section-title { font-size: 1.3rem; }
 }
 
 /* ===========================
