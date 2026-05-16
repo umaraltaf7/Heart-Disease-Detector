@@ -4,6 +4,7 @@
 # =========================================
 
 import streamlit as st
+import streamlit.components.v1 as components
 import pickle
 from pathlib import Path
 
@@ -15,24 +16,30 @@ MODEL_PATH = APP_DIR / "heart_model.pkl"
 SCALER_PATH = APP_DIR / "scaler.pkl"
 
 
-def set_active_field(field_id: str) -> None:
-    st.session_state.active_field = field_id
+def go_to_step(step: int, *, show_results: bool = False) -> None:
+    st.session_state.step = step
+    st.session_state.active_field = None
+    if show_results:
+        st.session_state.show_results = True
+    st.session_state.scroll_top = True
+    st.rerun()
 
 
-def field_label(label: str) -> None:
+def field_label(label: str, *, before_slider: bool = False) -> None:
+    extra = " field-label-only--slider" if before_slider else ""
     st.markdown(
-        f'<div class="field-label-only"><div class="field-label">{label}</div></div>',
+        f'<div class="field-label-only{extra}"><div class="field-label">{label}</div></div>',
         unsafe_allow_html=True,
     )
+    if before_slider:
+        st.markdown('<motion-div class="slider-gap" aria-hidden="true"></motion-div>'.replace("motion-div", "div"), unsafe_allow_html=True)
 
 
 def field_explain(field_id: str, help_html: str, ranges_html: str = "") -> None:
-    """Explanation below the input — visible only while that field is active."""
-    active = "is-active" if st.session_state.get("active_field") == field_id else ""
     ranges_block = f'<div class="field-ranges">{ranges_html}</div>' if ranges_html else ""
     st.markdown(
         f"""
-        <div class="field-help-panel {active}" data-field="{field_id}">
+        <div class="field-help-panel" data-field="{field_id}">
             <div class="field-help">{help_html}</div>
             {ranges_block}
         </div>
@@ -40,6 +47,106 @@ def field_explain(field_id: str, help_html: str, ranges_html: str = "") -> None:
         unsafe_allow_html=True,
     )
 
+
+
+def scroll_to_wizard_top() -> None:
+    components.html(
+        """
+        <script>
+        (function () {
+            const win = window.parent;
+            const doc = win.document;
+            const target = doc.getElementById("wizard-top") || doc.querySelector(".stepper");
+            [doc.documentElement, doc.body,
+             doc.querySelector('[data-testid="stAppViewContainer"]'),
+             doc.querySelector("section.main")].forEach((el) => { if (el) el.scrollTop = 0; });
+            win.scrollTo(0, 0);
+            if (target) target.scrollIntoView({ behavior: "instant", block: "start" });
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+
+def inject_field_help_script() -> None:
+    components.html(
+        """
+        <script>
+        (function () {
+            const doc = window.parent.document;
+            let hideTimer = null;
+            function findWidgetBefore(panel) {
+                let node = panel.closest('[data-testid="element-container"]') || panel.parentElement;
+                while (node) {
+                    let sib = node.previousElementSibling;
+                    while (sib) {
+                        if (sib.querySelector('[data-testid="stSlider"], [data-testid="stNumberInput"], [data-testid="stSelectbox"]'))
+                            return sib;
+                        sib = sib.previousElementSibling;
+                    }
+                    node = node.parentElement;
+                }
+                return null;
+            }
+            function findLabelBefore(widget) {
+                let sib = widget;
+                while (sib = sib.previousElementSibling) {
+                    const label = sib.querySelector && sib.querySelector(".field-label-only");
+                    if (label) return label;
+                }
+                return null;
+            }
+            function showPanel(panel) {
+                clearTimeout(hideTimer);
+                doc.querySelectorAll(".field-help-panel.is-active").forEach((p) => {
+                    if (p !== panel) p.classList.remove("is-active");
+                });
+                doc.querySelectorAll(".field-label-only.is-active").forEach((l) => l.classList.remove("is-active"));
+                panel.classList.add("is-active");
+                const widget = findWidgetBefore(panel);
+                if (widget) {
+                    const label = findLabelBefore(widget);
+                    if (label) label.classList.add("is-active");
+                }
+            }
+            function hidePanel(panel) {
+                hideTimer = setTimeout(() => {
+                    const widget = findWidgetBefore(panel);
+                    if (widget && widget.contains(doc.activeElement)) return;
+                    panel.classList.remove("is-active");
+                    doc.querySelectorAll(".field-label-only.is-active").forEach((l) => l.classList.remove("is-active"));
+                }, 70);
+            }
+            function bindPanels() {
+                doc.querySelectorAll(".field-help-panel[data-field]").forEach((panel) => {
+                    if (panel.dataset.helpBound === "1") return;
+                    panel.dataset.helpBound = "1";
+                    const widget = findWidgetBefore(panel);
+                    if (!widget) return;
+                    const label = findLabelBefore(widget);
+                    const activate = () => showPanel(panel);
+                    const deactivate = () => hidePanel(panel);
+                    widget.addEventListener("mousedown", activate, true);
+                    widget.addEventListener("focusin", activate, true);
+                    widget.addEventListener("focusout", deactivate, true);
+                    if (label) {
+                        label.addEventListener("mousedown", (e) => {
+                            e.preventDefault();
+                            activate();
+                            const input = widget.querySelector("input, [data-baseweb=select]");
+                            if (input) input.focus();
+                        });
+                    }
+                });
+            }
+            bindPanels();
+            new MutationObserver(bindPanels).observe(doc.body, { childList: true, subtree: true });
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 def render_stepper(step: int) -> None:
     states = {1: ("", "", ""), 2: ("done", "active", ""), 3: ("done", "done", "active")}
@@ -74,6 +181,7 @@ def init_session_defaults() -> None:
         "oldpeak": 1.0,
         "st_slope": "Up   — Upsloping (normal response, lower risk)",
         "show_results": False,
+        "scroll_top": False,
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -285,6 +393,17 @@ section[data-testid="stMain"] > div.block-container {
     max-width: 92%;
 }
 
+
+.slider-gap { height: 10px; display: block; }
+.field-label-only--slider { margin-bottom: 0.25rem; }
+div[data-testid="stSlider"] {
+    margin-top: 0.75rem !important;
+    padding-top: 1.25rem !important;
+}
+div[data-testid="stSlider"] [data-testid="stThumbValue"] {
+    top: 0 !important;
+}
+
 /* ===========================
    FIELD LABELS & HELPERS
 =========================== */
@@ -302,7 +421,7 @@ section[data-testid="stMain"] > div.block-container {
     align-items: center;
     gap: 8px;
     line-height: 1.25;
-    transition: color 1s ease;
+    transition: color 0.2s ease;
 }
 .field-label-only.is-active .field-label { color: var(--accent2); }
 
@@ -317,12 +436,13 @@ section[data-testid="stMain"] > div.block-container {
     border-radius: 10px;
     border-left: 3px solid transparent;
     transition:
-        max-height 1.4s cubic-bezier(0.4, 0, 0.2, 1),
-        opacity 1.25s ease,
-        transform 1.25s ease,
-        border-color 1s ease,
-        background 1s ease,
-        padding 1s ease;
+        max-height 0.22s ease-out,
+        opacity 0.18s ease-out,
+        transform 0.18s ease-out,
+        border-color 0.15s ease,
+        background 0.15s ease,
+        padding 0.15s ease,
+        margin 0.15s ease;
     pointer-events: none;
 }
 .field-help-panel.is-active {
@@ -832,7 +952,12 @@ input, select {
         padding: 0.85rem 1rem !important;
         font-size: 0.9rem !important;
     }
-    div[data-testid="stSlider"],
+    div[data-testid="stSlider"] {
+        margin-top: 1rem !important;
+        padding-top: 1.75rem !important;
+        margin-bottom: 1.5rem !important;
+    }
+    .slider-gap { height: 20px; }
     div[data-testid="stNumberInput"],
     div[data-testid="stSelectbox"] {
         margin-bottom: 1.5rem !important;
@@ -967,6 +1092,7 @@ st.markdown("""
 # STEP WIZARD
 # =========================================
 
+st.markdown('<div id="wizard-top"></div>', unsafe_allow_html=True)
 render_stepper(st.session_state.step)
 
 # --- STEP 1: DEMOGRAPHICS ---
@@ -980,10 +1106,10 @@ if st.session_state.step == 1:
 
     c1, c2 = st.columns(2)
     with c1:
-        field_label("🎂 Patient Age")
+        field_label("🎂 Patient Age", before_slider=True)
         st.session_state.age = st.slider(
             "Age", 1, 100, int(st.session_state.age), label_visibility="collapsed",
-            key="w_age", on_change=set_active_field, args=("age",),
+            key="w_age",
         )
         field_explain(
             "age",
@@ -996,7 +1122,6 @@ if st.session_state.step == 1:
             "Sex", ["Male", "Female"],
             index=0 if st.session_state.sex == "Male" else 1,
             label_visibility="collapsed", key="w_sex",
-            on_change=set_active_field, args=("sex",),
         )
         field_explain(
             "sex",
@@ -1019,7 +1144,6 @@ if st.session_state.step == 1:
             "TA  — Typical Angina (classic exertional chest pain)",
         ].index(st.session_state.chest_pain),
         label_visibility="collapsed", key="w_cp",
-        on_change=set_active_field, args=("chest_pain",),
     )
     field_explain(
         "chest_pain",
@@ -1033,7 +1157,6 @@ if st.session_state.step == 1:
         st.session_state.resting_bp = st.number_input(
             "Resting BP", 50, 250, int(st.session_state.resting_bp),
             label_visibility="collapsed", key="w_bp",
-            on_change=set_active_field, args=("resting_bp",),
         )
         field_explain(
             "resting_bp",
@@ -1045,7 +1168,6 @@ if st.session_state.step == 1:
         st.session_state.cholesterol = st.number_input(
             "Cholesterol", 50, 700, int(st.session_state.cholesterol),
             label_visibility="collapsed", key="w_chol",
-            on_change=set_active_field, args=("cholesterol",),
         )
         field_explain(
             "cholesterol",
@@ -1059,7 +1181,6 @@ if st.session_state.step == 1:
         ["0 — No (≤ 120 mg/dL, normal)", "1 — Yes (> 120 mg/dL, elevated)"],
         index=0 if st.session_state.fasting_bs.startswith("0") else 1,
         label_visibility="collapsed", key="w_fbs",
-        on_change=set_active_field, args=("fasting_bs",),
     )
     field_explain(
         "fasting_bs",
@@ -1071,9 +1192,7 @@ if st.session_state.step == 1:
     _, btn_col = st.columns([2, 1])
     with btn_col:
         if st.button("Continue to Clinical Tests →", type="primary", use_container_width=True):
-            st.session_state.step = 2
-            st.session_state.active_field = None
-            st.rerun()
+            go_to_step(2)
     st.markdown("</div></div>", unsafe_allow_html=True)
 
 # --- STEP 2: CLINICAL ---
@@ -1102,7 +1221,6 @@ elif st.session_state.step == 2:
                "ST    — ST-T wave abnormality detected",
                "LVH   — Left Ventricular Hypertrophy signs"].index(st.session_state.resting_ecg),
         label_visibility="collapsed", key="w_ecg",
-        on_change=set_active_field, args=("resting_ecg",),
     )
     field_explain(
         "resting_ecg",
@@ -1111,13 +1229,12 @@ elif st.session_state.step == 2:
 
     c5, c6 = st.columns(2)
     with c5:
-        field_label("❤️ Max Heart Rate <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(bpm)</span>")
+        field_label("❤️ Max Heart Rate <span style='font-size:0.75rem;color:#5a6e8a;font-weight:400'>(bpm)</span>", before_slider=True)
         estimated_max = max(50, 220 - age)
         default_hr = min(int(st.session_state.max_hr), estimated_max, 150)
         st.session_state.max_hr = st.slider(
             "Maximum Heart Rate", 50, 250, default_hr,
             label_visibility="collapsed", key="w_hr",
-            on_change=set_active_field, args=("max_hr",),
         )
         field_explain("max_hr", f"Peak rate during stress test. Estimated max ≈ {estimated_max} bpm (220 − age).")
     with c6:
@@ -1127,17 +1244,15 @@ elif st.session_state.step == 2:
             ["N — No chest pain during exercise", "Y — Yes, chest pain occurred during exercise"],
             index=0 if st.session_state.exercise_angina.startswith("N") else 1,
             label_visibility="collapsed", key="w_ang",
-            on_change=set_active_field, args=("exercise_angina",),
         )
         field_explain("exercise_angina", "Chest pain during exertion may suggest coronary artery disease.")
 
     c7, c8 = st.columns(2)
     with c7:
-        field_label("📉 ST Depression (Oldpeak)")
+        field_label("📉 ST Depression (Oldpeak)", before_slider=True)
         st.session_state.oldpeak = st.slider(
             "Oldpeak", 0.0, 10.0, float(st.session_state.oldpeak), step=0.1,
             label_visibility="collapsed", key="w_old",
-            on_change=set_active_field, args=("oldpeak",),
         )
         field_explain(
             "oldpeak",
@@ -1159,21 +1274,16 @@ elif st.session_state.step == 2:
                 "Down — Downsloping (abnormal, higher risk)",
             ].index(st.session_state.st_slope),
             label_visibility="collapsed", key="w_slope",
-            on_change=set_active_field, args=("st_slope",),
         )
         field_explain("st_slope", "<b>Up</b> — Normal · <b>Flat</b> — Intermediate · <b>Down</b> — Higher concern")
 
     bc1, bc2, bc3 = st.columns([1, 1, 1])
     with bc1:
         if st.button("← Back", use_container_width=True):
-            st.session_state.step = 1
-            st.session_state.active_field = None
-            st.rerun()
+            go_to_step(1)
     with bc3:
         if st.button("🫀 Analyse Risk", type="primary", use_container_width=True):
-            st.session_state.show_results = True
-            st.session_state.step = 3
-            st.rerun()
+            go_to_step(3, show_results=True)
     st.markdown("</div>", unsafe_allow_html=True)
 
 # --- STEP 3: RESULTS ---
@@ -1276,7 +1386,14 @@ elif st.session_state.step == 3 and st.session_state.show_results:
         for k in list(st.session_state.keys()):
             del st.session_state[k]
         init_session_defaults()
+        st.session_state.scroll_top = True
         st.rerun()
+
+
+inject_field_help_script()
+
+if st.session_state.pop("scroll_top", False):
+    scroll_to_wizard_top()
 
 
 # =========================================
