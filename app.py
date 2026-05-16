@@ -5,8 +5,14 @@
 
 import streamlit as st
 import pickle
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+APP_DIR = Path(__file__).resolve().parent
+MODEL_PATH = APP_DIR / "heart_model.pkl"
+SCALER_PATH = APP_DIR / "scaler.pkl"
 
 
 def set_active_field(field_id: str) -> None:
@@ -663,14 +669,35 @@ div[data-testid="stButton"] > button[kind="secondary"] {
 
 @st.cache_resource
 def load_artifacts():
+    if not MODEL_PATH.is_file() or not SCALER_PATH.is_file():
+        return None, None, (
+            "Model files not found. Ensure `heart_model.pkl` and `scaler.pkl` "
+            "are committed to the repo (same folder as app.py)."
+        )
     try:
-        model  = pickle.load(open("heart_model.pkl", "rb"))
-        scaler = pickle.load(open("scaler.pkl", "rb"))
-        return model, scaler
-    except FileNotFoundError:
-        return None, None
+        with open(MODEL_PATH, "rb") as f:
+            model = pickle.load(f)
+        with open(SCALER_PATH, "rb") as f:
+            scaler = pickle.load(f)
+        return model, scaler, None
+    except ModuleNotFoundError as e:
+        return None, None, (
+            f"Missing dependency for saved model: {e}. "
+            "Add `scikit-learn==1.8.0` to requirements.txt and redeploy."
+        )
+    except Exception as e:
+        return None, None, f"Could not load model files: {e}"
 
-model, scaler = load_artifacts()
+
+model, scaler, model_load_error = load_artifacts()
+
+if model_load_error:
+    st.error(model_load_error)
+    st.info(
+        "Deployment checklist: (1) `requirements.txt` in repo root with scikit-learn, "
+        "(2) `heart_model.pkl` and `scaler.pkl` pushed to GitHub, "
+        "(3) redeploy after pushing."
+    )
 
 init_session_defaults()
 
